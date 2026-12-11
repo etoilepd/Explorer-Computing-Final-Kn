@@ -1,0 +1,25 @@
+"""실제 추천 화면에 적용한 자료의 출처와 기준 시점."""
+
+SOURCES = [
+    {'name':'행정동 경계', 'url':'https://github.com/vuski/admdongkor/tree/master/ver20261001',
+     'kind':'SGIS 경계 가공 파일', 'period':'2026-10-01'},
+    {'name':'법정동·행정동 관할관계',
+     'url':'https://www.mois.go.kr/frt/bbs/type001/commonSelectBoardArticle.do?bbsId=BBSMSTR_000000000052&nttId=130674',
+     'kind':'행정안전부 파일', 'period':'2026-10-30'},
+    {'name':'전월세 거래', 'url':'https://data.seoul.go.kr/dataList/OA-21276/S/1/datasetView.do?tab=A',
+     'kind':'서울시 파일', 'period':'2026-01-01~2026-12-01 계약'},
+    {'name':'지하철 역사', 'url':'https://data.seoul.go.kr/dataList/OA-21232/S/1/datasetView.do?tab=A',
+     'kind':'서울시 API', 'period':'2026-12-09 수집'},
+    {'name':'버스 정류소·노선', 'url':'https://data.seoul.go.kr/',
+     'kind':'서울시 노선별 정류소·노선기본정보 파일', 'period':'2026-11-02'},
+    {'name':'병원·의원', 'url':'https://www.data.go.kr/data/15051059/fileData.do',
+     'kind':'건강보험심사평가원 공식 파일', 'period':'2026-09-30'},
+    {'name':'마트·슈퍼', 'url':'https://www.data.go.kr/data/15083033/fileData.do',
+     'kind':'소상공인시장진흥공단 파일', 'period':'2026-09-30'},
+    {'name':'문화공간', 'url':'https://data.seoul.go.kr/dataList/OA-15487/S/1/datasetView.do',
+     'kind':'서울시 API', 'period':'2026-12-09 수집'},
+    {'name':'5대 범죄', 'url':'https://data.seoul.go.kr/dataList/DT201004L030001/S/2/datasetView.do',
+     'kind':'서울시 통계표', 'period':'2025년 발생'},
+    {'name':'등록인구', 'url':'https://data.seoul.go.kr/dataList/DT201004A010003/S/2/datasetView.do',
+     'kind':'서울시 통계표', 'period':'2026-08~2026-10 평균'},
+]

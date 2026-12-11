@@ -1,0 +1,27 @@
+.selector{font-family:inherit;color:#253a2c}
+.map-shell{border:1px solid #d9e0d5;border-radius:12px;background:#f7f9f4;position:relative;padding:8px}
+svg{width:100%;height:620px;display:block;touch-action:none;user-select:none;cursor:grab}
+svg:active{cursor:grabbing}
+.small svg{height:225px}
+.map-controls{position:absolute;left:18px;top:18px;display:flex;gap:5px}
+.map-controls button{font:inherit;border:1px solid #a2b49b;border-radius:6px;background:#fff;color:#253a2c;padding:7px 11px;cursor:pointer;box-shadow:0 2px 5px #253a2c18}
+.map-controls button:hover{background:#e9f1e4}
+@media(max-width:700px){svg{height:460px}.small svg{height:225px}}
+path.dong{stroke:#f7f9f4;stroke-width:1.4;vector-effect:non-scaling-stroke;cursor:pointer;fill-rule:evenodd}
+path.dong.active{stroke:#234e36;stroke-width:2.6}
+path.dong.hover, path.dong:focus-visible{stroke:#132e1c;stroke-width:3.5;outline:none}
+.map-label{pointer-events:none;paint-order:stroke;stroke:#f7f9f4;stroke-width:4;fill:#162c1e;font-size:16px;font-weight:700;text-anchor:middle}
+.small .map-label{font-size:22px}
+.tools{display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap;padding:8px 5px 2px;font-size:.83rem}
+.tools button,.results button{font:inherit;cursor:pointer}
+.top-link{border:0;background:none;color:#2b613c;text-decoration:underline;text-underline-offset:3px;padding:4px}
+.search-toggle{background:#345b40;border:0;border-radius:6px;color:#fff;padding:7px 10px}
+.popover{position:absolute;right:10px;bottom:51px;z-index:2;background:#fff;border:1px solid #879e85;border-radius:9px;padding:8px;width:min(244px,calc(100% - 20px));box-shadow:0 4px 14px #24392c22;}
+.popover[hidden]{display:none}
+.popover input{font:inherit;width:100%;box-sizing:border-box;padding:7px;border:1px solid #a2b49b;background:#fbfcf9;color:#24392c;border-radius:5px}
+.results{max-height:178px;overflow:auto;padding-top:4px;font-size:.88rem}
+.results button{display:block;text-align:left;width:100%;color:#24392c;background:#fff;border:0;border-top:1px solid #edf0e9;padding:7px 5px}
+.results button:hover,.results button:focus-visible{background:#e9f1e4}
+.hint{padding:7px 5px;color:#586c5c}
+.scale{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 8px;font-size:.76rem}
+.scale i{display:inline-block;width:.85em;height:.85em;border-radius:2px;margin-right:3px}
