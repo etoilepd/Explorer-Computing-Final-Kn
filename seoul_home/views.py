@@ -82,11 +82,11 @@ def comparison(indexed):
 def recommendation_tab(bundle, navigate):
     preview = bundle['status'] == 'subway_preview'
     st.header('나에게 맞는 동네')
-    st.caption('중요도 0은 반영 안 함, 5는 가장 중요함입니다. 조절하면 지도와 추천 상위 3곳이 바뀝니다.')
-    left,center,right = st.columns([1.05,3.4,1.15],gap='medium')
+    st.caption('중요도 0: 반영 안 함 · 5: 가장 중요 · 조절하면 지도와 추천이 바뀝니다.')
+    left,center,right = st.columns([1.2,3.2,1.25],gap='medium')
     with left:
         with st.container(border=True):
-            st.markdown('**어떤 동네에서 살고 싶나요?**')
+            st.markdown('**중요도 설정**')
             notes = {
                 'rent':'보증금 상한 이내의 월세 중앙값이 낮은 동네를 우선해요.',
                 'crime':'오른쪽일수록 범죄 발생률이 낮은 자치구를 더 우선해요.',
@@ -94,10 +94,13 @@ def recommendation_tab(bundle, navigate):
                 'facilities':'병원·의원 50% · 마트·슈퍼 20% · 문화시설 30%',
             }
             icons = {'rent':'🏠','crime':'🛡️','transport':'🚇','facilities':'🏥'}
+            brief_notes = {'rent':'월세가 저렴한 동네', 'crime':'범죄 발생률이 낮은 구',
+                           'transport':'역 40% · 버스 40% · 호선 20%',
+                           'facilities':'병원 50% · 마트 20% · 문화 30%'}
             for key,label in PRIORITIES.items():
-                st.markdown(f'**{icons[key]} {label}**')
+                st.markdown(f'**{icons[key]} {label}**',help=notes[key])
+                st.caption(brief_notes[key])
                 st.slider(label,0,5,key='weight_'+key,label_visibility='collapsed')
-                st.caption(notes[key])
             st.number_input('보증금 상한 (만원)',min_value=0.,max_value=100000.,step=500.,key='deposit_cap',
                             help='입력한 보증금 이하인 실제 월세 거래로 동별 중앙값을 계산합니다.')
     scored,weights = prepare_view(bundle)
@@ -112,7 +115,7 @@ def recommendation_tab(bundle, navigate):
         st.caption('＋/− 또는 마우스 휠로 확대·축소 · 지도를 드래그해 이동 · 전체 보기로 초기화')
         if not any(weights.values()):
             st.info('중요도를 하나 이상 선택하세요.')
-        code = apply_pick(neighborhood_selector(bundle,scored,code,ranked,'main_neighborhood_map'),indexed)
+        code = apply_pick(neighborhood_selector(bundle,scored,code,ranked,'main_neighborhood_map',weights=weights),indexed)
     row = indexed.loc[code]
     with right:
         with st.container(border=True):
@@ -135,6 +138,7 @@ def recommendation_tab(bundle, navigate):
                 st.session_state['candidate_codes'] = add_interest(st.session_state['candidate_codes'],code)
                 st.rerun()
             st.button('동네 자세히 보기 →',key='open_detail',on_click=navigate,args=('동네 자세히 보기',),width='stretch')
+    st.html('<div class="section-space" aria-hidden="true"></div>')
     comparison(indexed)
     with st.expander('월세와 교통 점수 비교',expanded=False):
         st.write('왼쪽일수록 월세가 저렴하고 위쪽일수록 교통 점수가 높습니다. '
@@ -171,15 +175,15 @@ def recommendation_tab(bundle, navigate):
 
 def detail_tab(bundle,navigate):
     preview = bundle['status'] == 'subway_preview'
-    scored,_ = prepare_view(bundle)
+    scored,weights = prepare_view(bundle)
     code,indexed = pick_row(scored)
     st.header('동네 자세히 보기')
     small,saved = st.columns([1,1.5],gap='medium')
     with small:
-        code = apply_pick(neighborhood_selector(bundle,scored,code,[],'detail_locator',small=True),indexed)
+        code = apply_pick(neighborhood_selector(bundle,scored,code,[],'detail_locator',small=True,weights=weights),indexed)
     with saved:
         st.subheader('관심 동네')
-        with st.container(height=230,border=True):
+        with st.container(height=180,border=True):
             if not st.session_state['candidate_codes']:
                 st.caption('관심 동네를 추가하면 여기에 표시됩니다.')
             for candidate in st.session_state['candidate_codes']:
@@ -188,13 +192,17 @@ def detail_tab(bundle,navigate):
                     st.session_state['selected_dong'] = candidate
                     st.rerun()
     row = indexed.loc[code]
-    st.subheader(str(row['dong_name'])+' 요약')
+    summary_title,summary_score,summary_action=st.columns([2,1,1.4],gap='small')
+    with summary_title:
+        st.subheader(str(row['dong_name'])+' 요약')
+    with summary_score:
+        st.html(badge(('지하철 기준 임시 점수 ' if preview else '종합 ')+score_text(row['total_score'])))
     is_saved = code in st.session_state['candidate_codes']
-    if st.button('관심 동네에 추가됨' if is_saved else '관심 동네에 추가',
-                 key='detail_add_candidate',type='primary',disabled=is_saved):
-        st.session_state['candidate_codes'] = add_interest(st.session_state['candidate_codes'],code)
-        st.rerun()
-    st.html(badge(('지하철 기준 임시 점수 ' if preview else '종합 ')+score_text(row['total_score'])))
+    with summary_action:
+        if st.button('관심 동네에 추가됨' if is_saved else '관심 동네에 추가',
+                     key='detail_add_candidate',type='primary',disabled=is_saved,width='stretch'):
+            st.session_state['candidate_codes'] = add_interest(st.session_state['candidate_codes'],code)
+            st.rerun()
     left,right = st.columns([1.2,1],gap='medium')
     with left:
         points = bundle['facilities']
@@ -207,7 +215,7 @@ def detail_tab(bundle,navigate):
                                   zip(points['longitude'],points['latitude'])]]
         points = points.loc[points['category'].isin(['hospital','culture','subway','bus'])]
         available = set(bundle['facilities']['category']) if preview else None
-        neighborhood_detail_map(feature,points,str(row['dong_name']),available=available)
+        neighborhood_detail_map(feature,points,str(row['dong_name']),available=available,score=row['total_score'])
         if preview and 'bus' in available:
             st.caption('버스는 첨부 자료의 정류소 위치를 표시합니다. 버스 노선 수는 유형 확인 후 계산합니다.')
     with right:
@@ -230,7 +238,11 @@ def detail_tab(bundle,navigate):
             for field,label,count in [('subway_lines','지하철 호선','subway_line_count'),('bus_routes','버스 번호','bus_route_count')]:
                 value = row.get(field)
                 text = str(value) if pd.notna(value) and value else ('없음' if row.get(count)==0 else '자료 부족')
-                st.write(f'{label} · {text}')
+                if field == 'bus_routes' and len(text)>100:
+                    with st.container(height=80,border=False):
+                        st.write(f'{label} · {text}')
+                else:
+                    st.write(f'{label} · {text}')
             if not preview:
                 st.caption('마을·일반 시내·공항버스 포함 / 광역버스 제외')
         with st.container(border=True):
@@ -243,5 +255,7 @@ def detail_tab(bundle,navigate):
                 st.html(badge(grade(row['crime_score'],crime=True)))
                 st.caption('낮은 범죄율 등급은 구별 발생률의 상대 점수 기준입니다. '
                            '미흡 25점 미만 · 보통 25점 이상 50점 미만 · 양호 50점 이상 75점 미만 · 좋음 75점 이상')
+    st.html('<div class="section-space" aria-hidden="true"></div>')
     render_finance_wordcloud(str(row['gu_name']))
+    st.html('<div class="section-space" aria-hidden="true"></div>')
     st.button('이 동네로 예산 계산하기 →',key='open_budget',type='primary',on_click=navigate,args=('자취 예산 계산기',))

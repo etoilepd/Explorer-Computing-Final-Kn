@@ -1,12 +1,14 @@
 .selector{font-family:inherit;color:#253a2c}
 .map-shell{border:1px solid #d9e0d5;border-radius:12px;background:#f7f9f4;position:relative;padding:8px}
-svg{width:100%;height:620px;display:block;touch-action:none;user-select:none;cursor:grab}
+svg{width:100%;height:440px;display:block;touch-action:none;user-select:none;cursor:grab}
 svg:active{cursor:grabbing}
-.small svg{height:225px}
+.small svg{height:160px}
 .map-controls{position:absolute;left:18px;top:18px;display:flex;gap:5px}
 .map-controls button{font:inherit;border:1px solid #a2b49b;border-radius:6px;background:#fff;color:#253a2c;padding:7px 11px;cursor:pointer;box-shadow:0 2px 5px #253a2c18}
 .map-controls button:hover{background:#e9f1e4}
-@media(max-width:700px){svg{height:460px}.small svg{height:225px}}
+@media(min-height:950px){svg{height:520px}.small svg{height:180px}}
+@media(max-height:800px) and (min-width:701px){svg{height:360px}}
+@media(max-width:700px){svg{height:350px}.small svg{height:160px}}
 path.dong{stroke:#f7f9f4;stroke-width:1.4;vector-effect:non-scaling-stroke;cursor:pointer;fill-rule:evenodd}
 path.dong.active{stroke:#234e36;stroke-width:2.6}
 path.dong.hover, path.dong:focus-visible{stroke:#132e1c;stroke-width:3.5;outline:none}
@@ -25,3 +27,7 @@ path.dong.hover, path.dong:focus-visible{stroke:#132e1c;stroke-width:3.5;outline
 .hint{padding:7px 5px;color:#586c5c}
 .scale{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 8px;font-size:.76rem}
 .scale i{display:inline-block;width:.85em;height:.85em;border-radius:2px;margin-right:3px}
+.score-legend{padding:7px 8px 4px;font-size:.75rem;line-height:1.5;color:#526457}
+.score-ramp{height:9px;border-radius:4px;margin:4px 0;background:linear-gradient(90deg,#f4faef,#d6edc7,#6cbc6b,#158047,#003d24)}
+.score-marks{display:flex;justify-content:space-between}
+.score-missing{margin-top:3px;color:#647065}

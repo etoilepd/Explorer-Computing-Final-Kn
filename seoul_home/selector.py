@@ -11,7 +11,20 @@ from seoul_home.geo import bounds, inside_geometry, sample_points
 from seoul_home.charts import CATEGORY_COLORS, CATEGORY_LABELS
 
 ASSETS = Path(__file__).with_name('ui')
-PALETTE = ['#e5efdd','#c7dbb6','#a2c389','#72a35d','#427e45']
+# 0·25·50·75·100점: 명도 차이를 넓혀 작은 점수 변화도 더 잘 구분한다.
+PALETTE = ['#f4faef','#d6edc7','#6cbc6b','#158047','#003d24']
+
+
+def score_color(score):
+    """현재 중요도로 계산한 0~100점 적합도를 연속 색상으로 변환."""
+    if score is None or pd.isna(score):
+        return '#d9ddd6'
+    position=max(0.,min(100.,float(score)))/100*(len(PALETTE)-1)
+    index=min(int(position),len(PALETTE)-2)
+    fraction=position-index
+    start=tuple(int(PALETTE[index][i:i+2],16) for i in (1,3,5))
+    end=tuple(int(PALETTE[index+1][i:i+2],16) for i in (1,3,5))
+    return '#'+''.join(f'{round(a+(b-a)*fraction):02x}' for a,b in zip(start,end))
 
 
 def selector_component():
@@ -60,7 +73,7 @@ def map_shapes(features):
     return shapes
 
 
-def neighborhood_selector(bundle, scored, selected, ranked, key, *, small=False):
+def neighborhood_selector(bundle, scored, selected, ranked, key, *, small=False, weights=None):
     rows = scored.set_index('dong_code')
     shapes = []
     for shape in map_shapes(bundle['geojson']['features']):
@@ -69,13 +82,14 @@ def neighborhood_selector(bundle, scored, selected, ranked, key, *, small=False)
         row = rows.loc[shape['code']]
         score = row['total_score']
         shapes.append({**shape,'dong':str(row['dong_name']),'gu':str(row['gu_name']),
-            'color':'#d9ddd6' if pd.isna(score) else PALETTE[min(int(score//20),4)]})
-    result = selector_component()(key=key,data={'shapes':shapes,'selected':selected,'top':ranked,'small':small},
+            'color':score_color(score),'score':None if pd.isna(score) else float(score)})
+    result = selector_component()(key=key,data={'shapes':shapes,'selected':selected,'top':ranked,'small':small,
+                                              'weights':weights or {},'palette':PALETTE},
         on_pick_change=lambda:None)
     return result.get('pick')
 
 
-def neighborhood_detail_map(feature,points,name,*,available=None):
+def neighborhood_detail_map(feature,points,name,*,available=None,score=None):
     geometry = feature['geometry']
     point = projection([bounds(geometry)])
     pins = []
@@ -92,7 +106,9 @@ def neighborhood_detail_map(feature,points,name,*,available=None):
         for category in categories)
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 440" role="img">'
            f'<title>{escape(name)} 시설 지도</title><rect width="720" height="440" rx="12" fill="#f5f7f0"/>'
-           f'<path d="{svg_path(geometry,point)}" fill="#e1eedb" stroke="#487656" stroke-width="3" fill-rule="evenodd"/>'
+           f'<path d="{svg_path(geometry,point)}" fill="{score_color(score)}" stroke="#487656" stroke-width="3" fill-rule="evenodd"/>'
            +''.join(pins)+'</svg>')
     st.image(svg,width='stretch')
+    score_text='계산 불가' if score is None or pd.isna(score) else f'{score:.1f}점'
+    st.caption(f'현재 중요도를 적용한 종합 적합도 {score_text} · 동 영역은 위 서울 지도와 같은 색입니다.')
     st.html(f'<div class="detail-map-legend">{legend}</div>')

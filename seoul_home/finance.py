@@ -73,25 +73,49 @@ def create_browser():
         cached = list((Path.home()/'.cache/selenium/chromedriver').glob('*/**/chromedriver.exe'))
         if cached:
             driver_path = str(max(cached,key=lambda p:tuple(int(n) for n in p.parent.name.split('.'))))
-    return webdriver.Chrome(service=Service(executable_path=driver_path),options=options)
+    from selenium.common.exceptions import SessionNotCreatedException, NoSuchDriverException
+    try:
+        return webdriver.Chrome(service=Service(executable_path=driver_path),options=options)
+    except (SessionNotCreatedException,NoSuchDriverException):
+        if not driver_path:
+            raise
+        # 브라우저 업데이트로 저장된 드라이버 버전이 맞지 않으면 자동 탐색으로 재시도.
+        return webdriver.Chrome(options=options)
 
 
-def collect_finance(gu, reference_date):
+def collect_finance(gu, reference_date, *, progress=None):
     from selenium.webdriver.common.by import By
     from selenium.webdriver.support.ui import Select, WebDriverWait
-    from selenium.common.exceptions import WebDriverException, StaleElementReferenceException, TimeoutException
+    from selenium.common.exceptions import WebDriverException, StaleElementReferenceException, TimeoutException, NoSuchDriverException
     driver = None
+    stage='수집 브라우저 실행'
+    def update(message):
+        if progress:
+            progress(message)
     try:
+        update(stage)
         driver = create_browser()
         driver.set_page_load_timeout(35)
+        stage='조회 화면 열기'
+        update(stage)
         driver.get(SOURCE_URL)
         wait = WebDriverWait(driver,35,ignored_exceptions=(StaleElementReferenceException,))
+        stage='초기 표 준비'
+        update(stage)
         wait.until(lambda d:len(d.find_elements(By.CSS_SELECTOR,'#inqSgg option'))>20)
-        wait.until(lambda d:d.execute_script('return window.grid && grid.getData().length > 0 && (!window.jQuery || jQuery.active === 0)'))
+        wait.until(lambda d:d.execute_script('return window.grid && grid.getData().length > 0'))
+        def settle_controls():
+            # 조건 선택 시 회계 선택 상자가 비동기로 교체된다. 초기 요청과 조회가 겹치지 않게 기다린다.
+            try:
+                WebDriverWait(driver,10).until(lambda d:d.execute_script('return !window.jQuery || jQuery.active === 0'))
+            except TimeoutException:
+                logging.getLogger(__name__).warning('finance controls still loading; proceed with verified row checks')
+        settle_controls()
+        stage='자치구와 날짜 설정'
         Select(driver.find_element(By.ID,'inqCap')).select_by_value('11')
         wait.until(lambda d:any(o.text.strip()=='서울'+gu for o in Select(d.find_element(By.ID,'inqSgg')).options))
         Select(driver.find_element(By.ID,'inqSgg')).select_by_visible_text('서울'+gu)
-        wait.until(lambda d:d.execute_script('return !window.jQuery || jQuery.active === 0'))
+        settle_controls()
         gu_value = driver.find_element(By.ID,'inqSgg').get_attribute('value')
         driver.execute_script('''
             document.getElementById('inqDtaCd').value='';
@@ -124,7 +148,18 @@ def collect_finance(gu, reference_date):
                 raise FinanceLookupError('지방재정365의 표 구조가 바뀌었습니다.')
             return rows
 
-        raw = wait.until(lambda d:page_rows(1))
+        stage='선택한 구의 첫 페이지 조회'
+        update(stage)
+        for attempt in range(2):
+            try:
+                raw=wait.until(lambda d:page_rows(1))
+                break
+            except TimeoutException:
+                if attempt == 1:
+                    raise
+                update('첫 조회 응답이 지연되어 한 번 더 조회하고 있습니다…')
+                settle_controls()
+                driver.find_element(By.ID,'srchBtn').click()
         text = driver.find_element(By.TAG_NAME,'body').text
         total_match = re.search(r'총\s*([\d,]+)\s*건',text)
         if not total_match:
@@ -133,13 +168,16 @@ def collect_finance(gu, reference_date):
         logging.getLogger(__name__).info('finance gu=%s date=%s total=%s',gu,reference_date,expected)
         if expected > 100000:
             raise FinanceLookupError('자치단체 조회 범위가 올바른지 확인해 주세요.')
+        update(f'{gu} 전체 {expected:,}건 중 {len(raw):,}건 수집')
         for page in range(2, math.ceil(expected/100)+1):
             # 화면의 페이지 번호 버튼과 같은 조회 동작. 별도 API를 사용하지 않음.
             for attempt in range(2):
+                stage=f'{page}페이지 수집'
                 driver.execute_script('lf.search(arguments[0]);',str(page))
                 try:
                     current=wait.until(lambda d:page_rows(page))
                     raw.extend(current)
+                    update(f'{gu} 전체 {expected:,}건 중 {len(raw):,}건 수집')
                     logging.getLogger(__name__).info('finance page=%s collected=%s',page,len(raw))
                     break
                 except TimeoutException:
@@ -160,27 +198,59 @@ def collect_finance(gu, reference_date):
                 'unit':'백만원','expected_count':expected,'rows':rows}
     except FinanceLookupError:
         raise
+    except NoSuchDriverException as exc:
+        logging.getLogger(__name__).exception('finance failure gu=%s date=%s stage=%s',gu,reference_date,stage)
+        raise FinanceLookupError('수집용 브라우저 또는 드라이버를 준비하지 못했습니다. Chromium과 드라이버 설치 상태를 확인해 주세요.') from exc
+    except TimeoutException as exc:
+        if driver is not None:
+            try:
+                logging.getLogger(__name__).warning('finance state at timeout: %s',driver.execute_script('''
+                    return {gu:document.getElementById('inqSgg')?.value,
+                            date:document.getElementById('inqBgngYmd')?.value,
+                            page:document.getElementById('curPage')?.value,
+                            active:window.jQuery?jQuery.active:null,
+                            rows:window.grid?grid.getData().slice(0,2):[],
+                            codes:window.grid?[...new Set(grid.getData().map(x=>x.lafCd))]:[]};
+                '''))
+            except WebDriverException:
+                pass
+        logging.getLogger(__name__).exception('finance timeout gu=%s date=%s stage=%s',gu,reference_date,stage)
+        raise FinanceLookupError(f'지방재정365의 {stage} 단계에서 응답이 늦어졌습니다. 잠시 후 다시 불러와 주세요.') from exc
     except (WebDriverException, ValueError, KeyError, TypeError, InvalidOperation) as exc:
-        raise FinanceLookupError('지방재정365 조회에 실패했습니다. 브라우저 준비 또는 페이지 응답 상태를 확인해 주세요.') from exc
+        logging.getLogger(__name__).exception('finance failure gu=%s date=%s stage=%s',gu,reference_date,stage)
+        raise FinanceLookupError(f'지방재정365의 {stage} 단계에서 오류가 발생했습니다. 서버 연결과 수집 브라우저 상태를 확인해 주세요.') from exc
     finally:
         if driver is not None:
             try: driver.quit()
             except WebDriverException: pass
 
 
-def fetch_finance(gu, reference_date, *, refresh=False):
+def saved_finance(gu, reference_date):
+    path = CACHE / f'{gu}_{reference_date}.json'
+    try:
+        report=json.loads(path.read_text(encoding='utf-8'))
+        if report['source']==SOURCE_URL and report['gu']==gu and report['reference_date']==reference_date:
+            validate_rows(report['rows'],gu,report['expected_count'])
+            return report
+    except (OSError, ValueError, KeyError, TypeError, FinanceLookupError):
+        pass
+    return None
+
+
+def fetch_finance(gu, reference_date, *, refresh=False, progress=None):
     # 구·날짜별로 구분하여 같은 구의 다른 동에서는 수집한 전체 자료를 재사용.
     if not re.fullmatch(r'[가-힣]+구',gu) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',reference_date):
         raise FinanceLookupError('자치구 또는 기준일이 올바르지 않습니다.')
     path = CACHE / f'{gu}_{reference_date}.json'
-    if not refresh:
-        try:
-            report=json.loads(path.read_text(encoding='utf-8'))
-            if report['source']==SOURCE_URL and report['gu']==gu and report['reference_date']==reference_date:
-                validate_rows(report['rows'],gu,report['expected_count'])
-                return report
-        except (OSError, ValueError, KeyError, TypeError, FinanceLookupError): pass
-    report = collect_finance(gu,reference_date)
+    saved=saved_finance(gu,reference_date)
+    if saved and not refresh:
+        return saved
+    try:
+        report = collect_finance(gu,reference_date,progress=progress)
+    except FinanceLookupError as exc:
+        if saved:
+            return {**saved,'refresh_warning':f'{exc} 같은 구·같은 기준일의 마지막 성공 자료를 표시합니다.'}
+        raise
     try:
         CACHE.mkdir(parents=True,exist_ok=True)
         with tempfile.NamedTemporaryFile(mode='w',encoding='utf-8',dir=CACHE,delete=False) as f:
@@ -220,6 +290,11 @@ def wordcloud_image(frequencies, font_path):
 
 
 def render_finance_wordcloud(gu):
+    with st.container(key='finance_section'):
+        finance_wordcloud_content(gu)
+
+
+def finance_wordcloud_content(gu):
     st.subheader('구별 사업 키워드 워드클라우드')
     day=yesterday_seoul()
     st.info(f'이 워드클라우드는 동 단위가 아닌 {gu} 전체 자료입니다. 같은 구에 속한 동은 같은 워드클라우드를 표시합니다.')
@@ -242,16 +317,28 @@ def render_finance_wordcloud(gu):
         st.link_button('지방재정365 원문',SOURCE_URL)
     key=f'finance_{gu}_{day}'
     retry=st.button('사업 워드클라우드 새로 불러오기',key=key+'_refresh')
+    previous=st.session_state.get(key)
+    if previous and 'error' in previous:
+        recovered=saved_finance(gu,day)
+        if recovered:
+            st.session_state[key]=recovered
     if key not in st.session_state or retry:
         try:
-            with st.spinner(f'{gu}의 사업 자료를 모든 페이지에서 수집하고 있습니다…'):
-                st.session_state[key]=fetch_finance(gu,day,refresh=retry)
+            with st.status(f'{gu}의 사업 자료를 불러오고 있습니다…',expanded=False) as status:
+                st.session_state[key]=fetch_finance(gu,day,refresh=retry,
+                                                  progress=lambda message:status.update(label=message))
+                status.update(label='사업 자료 확인 완료',state='complete')
         except (FinanceLookupError,ImportError) as exc:
-            st.session_state[key]={'error':str(exc)}
+            if previous and 'rows' in previous:
+                st.session_state[key]={**previous,'refresh_warning':f'{exc} 같은 구·같은 기준일의 마지막 성공 자료를 표시합니다.'}
+            else:
+                st.session_state[key]={'error':str(exc)}
     report=st.session_state[key]
     if 'error' in report:
         st.warning(report['error'])
         return
+    if report.get('refresh_warning'):
+        st.warning(report['refresh_warning'])
     words=weighted_words(report['rows'])
     if not words:
         st.info('해당 기준일에 양수인 계를 가진 사업 단어가 없습니다.')

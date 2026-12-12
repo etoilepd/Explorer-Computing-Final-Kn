@@ -101,9 +101,14 @@ export default function ({parentElement, data, setTriggerValue}) {
     path.setAttribute('class','dong');
     path.setAttribute('d',shape.path);
     path.setAttribute('fill',shape.color);
+    path.dataset.score = shape.score == null ? '' : String(shape.score);
     path.setAttribute('role','button');
     path.setAttribute('tabindex','0');
-    path.setAttribute('aria-label',shape.gu+' '+shape.dong);
+    const scoreText=shape.score == null ? '계산 불가' : shape.score.toFixed(1)+'점';
+    path.setAttribute('aria-label',shape.gu+' '+shape.dong+' · 종합 적합도 '+scoreText);
+    const tooltip=document.createElementNS(NS,'title');
+    tooltip.textContent=shape.gu+' '+shape.dong+' · 종합 적합도 '+scoreText;
+    path.append(tooltip);
     const enter = () => { path.classList.add('hover'); showLabel(shape); };
     const leave = () => { path.classList.remove('hover'); showLabel(shapes.get(current)); };
     path.addEventListener('pointerenter',enter);
@@ -132,15 +137,20 @@ export default function ({parentElement, data, setTriggerValue}) {
     button.onclick=action; controls.append(button);
   }
   shell.append(controls);
-  if (!data.small) {
-    const scale = element('div','scale');
-    [['#e5efdd','낮은 점수'],['#a2c389','중간 점수'],['#427e45','높은 점수'],['#d9ddd6','점수 없음']].forEach(([color,text])=>{
-      const mark = element('span');
-      const swatch = element('i'); swatch.style.backgroundColor = color;
-      mark.append(swatch,document.createTextNode(text)); scale.append(mark);
-    });
-    shell.append(scale);
-  }
+  const scale=element('div','score-legend');
+  scale.append(element('div','','현재 중요도를 적용한 종합 적합도'));
+  const weightLabels={rent:'주거비',crime:'낮은 범죄율',transport:'교통',facilities:'편의시설'};
+  const weightText=Object.entries(data.weights??{}).map(([key,value])=>(weightLabels[key]??key)+' '+value).join(' · ');
+  if(weightText) scale.append(element('div','applied-weights','적용 중요도: '+weightText));
+  const ramp=element('div','score-ramp');
+  if(data.palette?.length) ramp.style.background='linear-gradient(90deg,'+data.palette.join(',')+')';
+  scale.append(ramp);
+  const marks=element('div','score-marks');
+  ['낮음 0점','중간 50점','높음 100점'].forEach(text=>marks.append(element('span','',text)));
+  scale.append(marks);
+  const missing=element('div','score-missing','회색: 자료 부족 또는 중요도 모두 0');
+  scale.append(missing);
+  shell.append(scale);
   const tools = element('div','tools');
   if (data.top.length) tools.append(element('strong','','추천 상위 3곳'));
   for (const code of data.top) {
